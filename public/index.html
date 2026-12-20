@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KINOZI</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#090909;color:#fff;font-family:Arial,sans-serif;padding-bottom:85px}
+header{padding:22px 18px 14px;display:flex;align-items:center;justify-content:space-between}
+.logo{font-size:27px;font-weight:900;letter-spacing:2px;color:#d8ad54}
+.logo span{color:white}
+.premium{background:#d5a747;color:#111;padding:9px 13px;border-radius:20px;font-size:12px;font-weight:bold}
+.search{margin:8px 18px 22px;background:#191919;border:1px solid #292929;border-radius:13px;padding:14px;display:flex;gap:10px}
+.search input{background:none;border:0;outline:0;color:white;width:100%;font-size:14px}
+.search button{background:none;border:0;color:#d8ad54;font-size:18px}
+.hero{margin:0 18px 27px;height:205px;border-radius:18px;overflow:hidden;position:relative;background:linear-gradient(110deg,#34240e,#111 65%,#533b16);display:flex;align-items:end;padding:20px}
+.hero:before{content:"K";position:absolute;right:25px;top:-45px;font-size:230px;font-weight:900;color:#ffffff0b}
+.hero small{color:#d8ad54;font-weight:bold;letter-spacing:2px}
+.hero h1{font-size:27px;margin:8px 0}
+.hero p{font-size:12px;color:#c4c4c4}
+.hero button{margin-top:13px;background:#d8ad54;border:0;padding:11px 18px;border-radius:8px;font-weight:bold}
+.section{margin:0 0 27px}
+.section-head{padding:0 18px 13px;display:flex;justify-content:space-between;align-items:center}
+.section-head h2{font-size:18px}
+.section-head span{color:#d8ad54;font-size:12px}
+.cards{display:flex;gap:13px;overflow-x:auto;padding:0 18px 8px;scrollbar-width:none}
+.cards::-webkit-scrollbar{display:none}
+.movie{flex:0 0 126px;cursor:pointer}
+.poster{height:174px;border-radius:12px;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#57401d,#151515 70%);border:1px solid #ffffff12}
+.poster img{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.poster .letter{font-size:54px;font-weight:900;color:#ffffff35}
+.tag{position:absolute;top:8px;left:7px;background:#d8ad54;color:#111;font-size:9px;font-weight:bold;padding:5px 7px;border-radius:5px}
+.movie h3{font-size:13px;margin-top:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.movie p{font-size:11px;color:#999;margin-top:5px}
+.genre-list{display:flex;gap:9px;overflow-x:auto;padding:0 18px 8px;scrollbar-width:none}
+.genre{white-space:nowrap;padding:11px 16px;border:1px solid #343434;border-radius:22px;color:#ddd;font-size:12px}
+.genre.active{background:#d8ad54;color:#111;border-color:#d8ad54}
+.empty{padding:18px;color:#888;font-size:13px}
+#searchResults{display:none}
+.bottom{position:fixed;bottom:0;left:0;right:0;background:#111;border-top:1px solid #292929;display:flex;justify-content:space-around;padding:12px 4px 17px;z-index:5}
+.bottom button{background:none;border:0;color:#999;font-size:10px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.bottom button b{font-size:19px;font-weight:normal}
+.bottom button.active{color:#d8ad54}
+#detail{display:none;position:fixed;inset:0;background:#090909;z-index:10;padding:25px;overflow:auto}
+#detail .close{background:none;color:white;border:0;font-size:25px;margin-bottom:20px}
+#detail .detail-poster{height:260px;border-radius:15px;background:linear-gradient(145deg,#57401d,#151515);display:flex;align-items:center;justify-content:center;font-size:75px;color:#ffffff35;margin-bottom:20px}
+#detail h2{margin-bottom:10px}
+#detail p{color:#aaa;line-height:1.6;margin:10px 0}
+</style>
+</head>
+<body>
+<header>
+ <div class="logo">KINO<span>ZI</span></div>
+ <div class="premium">✦ PREMIUM</div>
+</header>
+
+<div class="search">
+ <input id="searchInput" placeholder="Kino nomi yoki kodini yozing...">
+ <button onclick="searchMovies()">⌕</button>
+</div>
+
+<div id="homePage">
+ <div class="hero">
+  <div>
+   <small>KINOZI ORIGINAL</small>
+   <h1>Kino olamiga xush kelibsiz</h1>
+   <p>Sevimli kinolaringiz bir joyda</p>
+   <button onclick="document.getElementById('popular').scrollIntoView({behavior:'smooth'})">Kinolarni ko‘rish →</button>
+  </div>
+ </div>
+
+ <div class="section">
+  <div class="section-head"><h2>🔥 Ommabop kinolar</h2><span>Hammasi →</span></div>
+  <div class="cards" id="popular"></div>
+ </div>
+
+ <div class="section">
+  <div class="section-head"><h2>🎬 Janrlar</h2></div>
+  <div class="genre-list" id="genres"></div>
+ </div>
+
+ <div class="section">
+  <div class="section-head"><h2>⚡ Jangari</h2><span>Ko‘proq →</span></div>
+  <div class="cards" id="action"></div>
+ </div>
+ <div class="section">
+  <div class="section-head"><h2>😂 Komediya</h2><span>Ko‘proq →</span></div>
+  <div class="cards" id="comedy"></div>
+ </div>
+ <div class="section">
+  <div class="section-head"><h2>🚀 Fantastika</h2><span>Ko‘proq →</span></div>
+  <div class="cards" id="fantasy"></div>
+ </div>
+ <div class="section">
+  <div class="section-head"><h2>🎭 Drama</h2><span>Ko‘proq →</span></div>
+  <div class="cards" id="drama"></div>
+ </div>
+</div>
+
+<div id="searchResults" class="section">
+ <div class="section-head"><h2>Qidiruv natijalari</h2></div>
+ <div class="cards" id="results"></div>
+ <p class="empty" id="noResults" style="display:none">Kino topilmadi.</p>
+</div>
+
+<div class="bottom">
+ <button class="active" onclick="showHome(this)"><b>⌂</b>Bosh sahifa</button>
+ <button onclick="showGenres(this)"><b>▦</b>Janrlar</button>
+ <button onclick="focusSearch(this)"><b>⌕</b>Qidiruv</button>
+ <button onclick="showPremium()"><b>✦</b>Premium</button>
+ <button onclick="showProfile()"><b>♙</b>Profil</button>
+</div>
+
+<div id="detail">
+ <button class="close" onclick="closeDetail()">← Orqaga</button>
+ <div class="detail-poster" id="detailPoster">K</div>
+ <h2 id="detailTitle"></h2>
+ <p id="detailInfo"></p>
+ <p id="detailCode"></p>
+</div>
+
+<script>
+let movies=[];
+let genres=[];
+
+function card(movie){
+ const poster=movie.poster
+ ? `<img src="${movie.poster}" alt="">`
+ : `<div class="letter">${(movie.title||'K').charAt(0)}</div>`;
+ return `<div class="movie" onclick="openDetail('${String(movie.code||'').replace(/'/g,"\\'")}')">
+ <div class="poster">${poster}<span class="tag">${movie.access||'Bepul'}</span></div>
+ <h3>${escapeText(movie.title||'Nomsiz kino')}</h3>
+ <p>${escapeText(movie.genre||'Kino')}</p>
+ </div>`;
+}
+function escapeText(value){
+ return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function render(list,id){
+ const el=document.getElementById(id);
+ if(!el)return;
+ el.innerHTML=list.length?list.map(card).join(''):'<p class="empty">Hozircha kinolar qo‘shilmagan</p>';
+}
+async function loadMovies(){
+ try{
+  const response=await fetch('/api/movies');
+  movies=await response.json();
+  render(movies,'popular');
+  render(movies.filter(m=>m.genre==='Jangari'),'action');
+  render(movies.filter(m=>m.genre==='Komediya'),'comedy');
+  render(movies.filter(m=>m.genre==='Fantastika'),'fantasy');
+  render(movies.filter(m=>m.genre==='Drama'),'drama');
+  const gr=await fetch('/api/genres');
+  genres=await gr.json();
+  document.getElementById('genres').innerHTML=genres.map(g=>
+   `<div class="genre" onclick="filterGenre('${String(g).replace(/'/g,"\\'")}')">${escapeText(g)}</div>`
+  ).join('');
+ }catch(e){console.log('Yuklash xatosi',e)}
+}
+function searchMovies(){
+ const q=document.getElementById('searchInput').value.toLowerCase().trim();
+ document.getElementById('homePage').style.display='none';
+ document.getElementById('searchResults').style.display='block';
+ const found=movies.filter(m=>(m.title||'').toLowerCase().includes(q)||(m.code||'').toLowerCase().includes(q));
+ render(found,'results');
+ document.getElementById('noResults').style.display=found.length?'none':'block';
+}
+document.getElementById('searchInput').addEventListener('keydown',e=>{if(e.key==='Enter')searchMovies()});
+function filterGenre(g){
+ document.getElementById('homePage').style.display='none';
+ document.getElementById('searchResults').style.display='block';
+ document.querySelector('#searchResults h2').textContent=g;
+ const found=movies.filter(m=>m.genre===g);
+ render(found,'results');
+ document.getElementById('noResults').style.display=found.length?'none':'block';
+}
+function openDetail(code){
+ const m=movies.find(x=>String(x.code)===String(code));
+ if(!m)return;
+ document.getElementById('detailTitle').textContent=m.title;
+ document.getElementById('detailInfo').textContent='Janr: '+(m.genre||'Kino')+' • '+(m.access||'Bepul');
+ document.getElementById('detailCode').textContent='Kino kodi: '+(m.code||'');
+ const p=document.getElementById('detailPoster');
+ p.innerHTML=m.poster?`<img src="${m.poster}" style="width:100%;height:100%;object-fit:cover;border-radius:15px">`:(m.title||'K').charAt(0);
+ document.getElementById('detail').style.display='block';
+}
+function closeDetail(){document.getElementById('detail').style.display='none'}
+function showHome(btn){document.getElementById('homePage').style.display='block';document.getElementById('searchResults').style.display='none';setActive(btn)}
+function showGenres(btn){showHome(btn);document.getElementById('genres').scrollIntoView({behavior:'smooth'})}
+function focusSearch(btn){showHome(btn);document.getElementById('searchInput').focus();setActive(btn)}
+function setActive(btn){document.querySelectorAll('.bottom button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active')}
+function showPremium(){alert('Premium bo‘limi tez orada ishga tushadi.')}
+function showProfile(){alert('Profil bo‘limi tez orada ishga tushadi.')}
+loadMovies();
+</script>
+</body>
+</html>
