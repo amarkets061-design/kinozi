@@ -118,6 +118,15 @@ header{padding:22px 18px 14px;display:flex;align-items:center;justify-content:sp
  <h2 id="detailTitle"></h2>
  <p id="detailInfo"></p>
  <p id="detailCode"></p>
+ <video id="detailVideo" controls playsinline preload="metadata"
+ style="width:100%;max-height:350px;border-radius:12px;background:#000;display:none">
+ </video>
+</div>
+ <button class="close" onclick="closeDetail()">← Orqaga</button>
+ <div class="detail-poster" id="detailPoster">K</div>
+ <h2 id="detailTitle"></h2>
+ <p id="detailInfo"></p>
+ <p id="detailCode"></p>
 </div>
 
 <script>
@@ -178,12 +187,39 @@ function filterGenre(g){
 function openDetail(code){
  const m=movies.find(x=>String(x.code)===String(code));
  if(!m)return;
+
  document.getElementById('detailTitle').textContent=m.title;
- document.getElementById('detailInfo').textContent='Janr: '+(m.genre||'Kino')+' • '+(m.access||'Bepul');
- document.getElementById('detailCode').textContent='Kino kodi: '+(m.code||'');
+ document.getElementById('detailInfo').textContent=
+ 'Janr: '+(m.genre||'Kino')+' • '+(m.access||'Bepul');
+ document.getElementById('detailCode').textContent=
+ 'Kino kodi: '+(m.code||'');
+
  const p=document.getElementById('detailPoster');
- p.innerHTML=m.poster?`<img src="${m.poster}" style="width:100%;height:100%;object-fit:cover;border-radius:15px">`:(m.title||'K').charAt(0);
+ p.innerHTML=m.poster
+ ? `<img src="${m.poster}" style="width:100%;height:100%;object-fit:cover;border-radius:15px">`
+ : (m.title||'K').charAt(0);
+
+ const video=document.getElementById('detailVideo');
+ video.pause();
+ video.removeAttribute('src');
+ video.load();
+
+ if(m.video){
+   video.src='/api/video/'+encodeURIComponent(m.code);
+   video.style.display='block';
+ }else{
+   video.style.display='none';
+ }
+
  document.getElementById('detail').style.display='block';
+}
+
+function closeDetail(){
+ const video=document.getElementById('detailVideo');
+ video.pause();
+ video.removeAttribute('src');
+ video.load();
+ document.getElementById('detail').style.display='none';
 }
 function closeDetail(){document.getElementById('detail').style.display='none'}
 function showHome(btn){document.getElementById('homePage').style.display='block';document.getElementById('searchResults').style.display='none';setActive(btn)}
