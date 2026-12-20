@@ -1,10 +1,8 @@
-
 const TelegramBot = require('node-telegram-bot-api');
 const fs = require('fs');
 const path = require('path');
-require('dotenv').config();
 
-const bot = new TelegramBot(process.env.BOT_TOKEN, { polling: true });
+const bot = new TelegramBot(process.env.BOT_TOKEN);
 const ADMIN_ID = String(process.env.ADMIN_ID);
 const DB = path.join(__dirname, 'data', 'movies.json');
 
@@ -128,4 +126,14 @@ bot.on('message', async (msg) => {
   }
 });
 
-console.log('KINOZI bot ishga tushdi!');
+async function handleUpdate(update) {
+  try {
+    await bot.processUpdate(update);
+  } catch (error) {
+    console.error('Telegram update xatosi:', error.message);
+  }
+}
+
+module.exports = { handleUpdate, bot };
+
+console.log('KINOZI bot webhook rejimida tayyor!');
