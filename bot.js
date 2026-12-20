@@ -22,7 +22,7 @@ bot.onText(/\/start/, (msg) => {
   bot.sendMessage(msg.chat.id, '🎬 KINOZI ga xush kelibsiz!', {
     reply_markup: {
       inline_keyboard: [[
-        { text: '🎥 Kinolarni ko‘rish', web_app: { url: 'https://example.com' } }
+        { text: '🎥 Kinolarni ko‘rish', web_app: { url: 'https://kinozi.onrender.com' } }
       ]]
     }
   });
