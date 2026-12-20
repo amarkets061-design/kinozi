@@ -1,26 +1,39 @@
 require('dotenv').config();
 
 const express = require('express');
-const fs = require('fs');
 const path = require('path');
+const { pool, initDb } = require('./db');
 const { handleUpdate, bot } = require('./bot');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const DB = path.join(__dirname, 'data', 'movies.json');
 const WEBHOOK_PATH = '/telegram-webhook';
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
-app.get('/api/movies', (req, res) => {
-  const data = JSON.parse(fs.readFileSync(DB, 'utf8'));
-  res.json(data.movies);
+app.get('/api/movies', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT * FROM movies ORDER BY created_at DESC'
+    );
+    res.json(result.rows);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Kinolarni yuklashda xatolik' });
+  }
 });
 
-app.get('/api/genres', (req, res) => {
-  const data = JSON.parse(fs.readFileSync(DB, 'utf8'));
-  res.json(data.genres);
+app.get('/api/genres', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT name FROM genres ORDER BY name'
+    );
+    res.json(result.rows.map(row => row.name));
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ error: 'Janrlarni yuklashda xatolik' });
+  }
 });
 
 app.post(WEBHOOK_PATH, (req, res) => {
@@ -32,18 +45,30 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-app.listen(PORT, '0.0.0.0', async () => {
-  console.log(`KINOZI server ${PORT} portda ishlayapti`);
+async function start() {
+  try {
+    await initDb();
 
-  const url = process.env.RENDER_EXTERNAL_URL;
-  if (url) {
-    try {
-      await bot.setWebHook(url + WEBHOOK_PATH);
-      console.log('Telegram webhook ulandi!');
-    } catch (error) {
-      console.error('Webhook xatosi:', error.message);
-    }
-  } else {
-    console.log('RENDER_EXTERNAL_URL topilmadi.');
+    app.listen(PORT, '0.0.0.0', async () => {
+      console.log(`KINOZI server ${PORT} portda ishlayapti`);
+
+      const url = process.env.RENDER_EXTERNAL_URL;
+
+      if (url) {
+        try {
+          await bot.setWebHook(url + WEBHOOK_PATH);
+          console.log('Telegram webhook ulandi!');
+        } catch (error) {
+          console.error('Webhook xatosi:', error.message);
+        }
+      } else {
+        console.log('RENDER_EXTERNAL_URL topilmadi.');
+      }
+    });
+  } catch (error) {
+    console.error('Server ishga tushmadi:', error.message);
+    process.exit(1);
   }
-});
+}
+
+start();

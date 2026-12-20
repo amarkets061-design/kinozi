@@ -1,18 +1,8 @@
 const TelegramBot = require('node-telegram-bot-api');
-const fs = require('fs');
-const path = require('path');
+const { pool } = require('./db');
 
 const bot = new TelegramBot(process.env.BOT_TOKEN);
 const ADMIN_ID = String(process.env.ADMIN_ID);
-const DB = path.join(__dirname, 'data', 'movies.json');
-
-function load() {
-  return JSON.parse(fs.readFileSync(DB, 'utf8'));
-}
-
-function save(data) {
-  fs.writeFileSync(DB, JSON.stringify(data, null, 2));
-}
 
 const sessions = {};
 
@@ -20,7 +10,10 @@ bot.onText(/\/start/, (msg) => {
   bot.sendMessage(msg.chat.id, '🎬 KINOZI ga xush kelibsiz!', {
     reply_markup: {
       inline_keyboard: [[
-        { text: '🎥 Kinolarni ko‘rish', web_app: { url: 'https://kinozi.onrender.com' } }
+        {
+          text: '🎥 Kinolarni ko‘rish',
+          web_app: { url: 'https://kinozi.onrender.com' }
+        }
       ]]
     }
   });
@@ -41,6 +34,38 @@ bot.onText(/\/admin/, (msg) => {
   });
 });
 
+bot.on('callback_query', async (query) => {
+  const id = query.message.chat.id;
+  const session = sessions[id];
+
+  if (!session || session.step !== 'access') {
+    return bot.answerCallbackQuery(query.id);
+  }
+
+  if (String(query.from.id) !== ADMIN_ID) {
+    return bot.answerCallbackQuery(query.id);
+  }
+
+  const access = query.data === 'access_premium' ? 'Premium' : 'Bepul';
+
+  try {
+    await pool.query(
+      `INSERT INTO movies (id, title, genre, code, video, access)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [Date.now(), session.title, session.genre, session.code, session.video, access]
+    );
+
+    delete sessions[id];
+
+    await bot.answerCallbackQuery(query.id, { text: 'Saqlandi!' });
+    await bot.sendMessage(id, `✅ Kino Neon bazasiga saqlandi!\n🔐 Turi: ${access}`);
+  } catch (error) {
+    console.error(error);
+    await bot.answerCallbackQuery(query.id, { text: 'Xatolik!' });
+    await bot.sendMessage(id, '❌ Saqlashda xatolik. Kino kodi takrorlanmaganini tekshiring.');
+  }
+});
+
 bot.on('message', async (msg) => {
   if (!msg.from || String(msg.from.id) !== ADMIN_ID) return;
 
@@ -49,7 +74,7 @@ bot.on('message', async (msg) => {
 
   if (text === '➕ Kino qo‘shish') {
     sessions[id] = { step: 'video' };
-    return bot.sendMessage(id, '🎬 Kinoni video shaklida yuboring.');
+    return bot.sendMessage(id, '🎬 Ruxsatli video faylni yuboring.');
   }
 
   if (sessions[id]?.step === 'video' && msg.video) {
@@ -71,33 +96,30 @@ bot.on('message', async (msg) => {
   }
 
   if (sessions[id]?.step === 'code' && text) {
-    const data = load();
-    const item = sessions[id];
+    sessions[id].code = text;
+    sessions[id].step = 'access';
 
-    if (data.movies.some(m => m.code === text)) {
-      return bot.sendMessage(id, 'Bu kod avval ishlatilgan. Boshqa kod yozing.');
-    }
-
-    data.movies.push({
-      id: Date.now(),
-      title: item.title,
-      genre: item.genre,
-      code: text,
-      video: item.video,
-      access: 'Bepul'
+    return bot.sendMessage(id, 'Kino turini tanlang:', {
+      reply_markup: {
+        inline_keyboard: [[
+          { text: '🆓 Bepul', callback_data: 'access_free' },
+          { text: '⭐ Premium', callback_data: 'access_premium' }
+        ]]
+      }
     });
-
-    save(data);
-    delete sessions[id];
-    return bot.sendMessage(id, '✅ Kino muvaffaqiyatli saqlandi!');
   }
 
   if (text === '📚 Kinolar ro‘yxati') {
-    const data = load();
-    if (!data.movies.length) return bot.sendMessage(id, 'Hozircha kinolar yo‘q.');
+    const result = await pool.query(
+      'SELECT code, title, genre, access FROM movies ORDER BY created_at DESC'
+    );
 
-    return bot.sendMessage(id, data.movies.map(m =>
-      `${m.code} — ${m.title} (${m.genre})`
+    if (!result.rows.length) {
+      return bot.sendMessage(id, 'Hozircha kinolar yo‘q.');
+    }
+
+    return bot.sendMessage(id, result.rows.map(m =>
+      `${m.code} — ${m.title} (${m.genre}) • ${m.access}`
     ).join('\n'));
   }
 
@@ -107,22 +129,22 @@ bot.on('message', async (msg) => {
   }
 
   if (sessions[id]?.step === 'delete' && text) {
-    const data = load();
-    const oldLength = data.movies.length;
-    data.movies = data.movies.filter(m => m.code !== text);
+    const result = await pool.query(
+      'DELETE FROM movies WHERE code = $1 RETURNING code',
+      [text]
+    );
 
-    if (data.movies.length === oldLength) {
-      return bot.sendMessage(id, 'Bunday kod topilmadi.');
-    }
-
-    save(data);
     delete sessions[id];
-    return bot.sendMessage(id, '🗑 Kino o‘chirildi.');
+
+    return bot.sendMessage(
+      id,
+      result.rowCount ? '🗑 Kino o‘chirildi.' : 'Bunday kod topilmadi.'
+    );
   }
 
   if (text === '📊 Statistika') {
-    const data = load();
-    return bot.sendMessage(id, `🎬 Jami kinolar: ${data.movies.length}`);
+    const result = await pool.query('SELECT COUNT(*) FROM movies');
+    return bot.sendMessage(id, `🎬 Jami kinolar: ${result.rows[0].count}`);
   }
 });
 
