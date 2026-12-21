@@ -5,14 +5,172 @@ const express = require('express');
 const path = require('path');
 const { pool, initDb } = require('./db');
 const { handleUpdate, bot } = require('./bot');
+const {
+  startUpload,
+  signPart,
+  finishUpload,
+  cancelUpload,
+  getVideoUrl
+} = require('./b2');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const WEBHOOK_PATH = '/telegram-webhook';
+const ADMIN_ID = String(process.env.ADMIN_ID);
 
+const crypto = require('crypto');
+
+function isAdminInitData(initData) {
+  try {
+    if (!initData || !process.env.BOT_TOKEN) return false;
+
+    const params = new URLSearchParams(initData);
+    const hash = params.get('hash');
+    const authDate = Number(params.get('auth_date'));
+
+    if (!hash || !authDate) return false;
+    if (Date.now() / 1000 - authDate > 3600) return false;
+
+    params.delete('hash');
+
+    const dataCheckString = [...params.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n');
+
+    const secret = crypto
+      .createHmac('sha256', 'WebAppData')
+      .update(process.env.BOT_TOKEN)
+      .digest();
+
+    const calculatedHash = crypto
+      .createHmac('sha256', secret)
+      .update(dataCheckString)
+      .digest('hex');
+
+    if (calculatedHash.length !== hash.length) return false;
+
+    if (!crypto.timingSafeEqual(
+      Buffer.from(calculatedHash, 'hex'),
+      Buffer.from(hash, 'hex')
+    )) return false;
+
+    const user = JSON.parse(params.get('user') || '{}');
+    return String(user.id) === String(process.env.ADMIN_ID);
+  } catch {
+    return false;
+  }
+}
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
+const activeUploads = new Map();
 
+app.post('/api/upload/start', async (req, res) => {
+  try {
+    if (!isAdminInitData(req.headers['x-telegram-init-data'])) {
+      return res.status(403).json({ error: 'Ruxsat yo‘q' });
+    }
+
+    const { filename, contentType, size } = req.body;
+
+    if (!filename || !contentType || !size || size > 2 * 1024 * 1024 * 1024) {
+      return res.status(400).json({ error: 'Fayl ma’lumotlari noto‘g‘ri' });
+    }
+
+    const ext = require('path').extname(filename);
+    const Key = require('crypto').randomUUID() + ext;
+
+    const result = await startUpload(Key, contentType);
+
+    activeUploads.set(result.UploadId, Key);
+
+    res.json({
+      key: Key,
+      uploadId: result.UploadId,
+      partSize: 16 * 1024 * 1024
+    });
+  } catch (error) {
+    console.error('Upload start:', error);
+    res.status(500).json({ error: 'Yuklashni boshlashda xatolik' });
+  }
+});
+app.post('/api/upload/sign', async (req, res) => {
+  try {
+    if (!isAdminInitData(req.headers['x-telegram-init-data'])) {
+      return res.status(403).json({ error: 'Ruxsat yo‘q' });
+    }
+
+    const { key, uploadId, partNumber } = req.body;
+
+    if (activeUploads.get(uploadId) !== key ||
+        !Number.isInteger(partNumber) || partNumber < 1 || partNumber > 200) {
+      return res.status(400).json({ error: 'Ma’lumot noto‘g‘ri' });
+    }
+
+    const url = await signPart(key, uploadId, partNumber);
+    res.json({ url });
+  } catch (error) {
+    console.error('Upload sign:', error);
+    res.status(500).json({ error: 'URL yaratishda xatolik' });
+  }
+});
+app.post('/api/upload/complete', async (req, res) => {
+  try {
+    if (!isAdminInitData(req.headers['x-telegram-init-data'])) {
+      return res.status(403).json({ error: 'Ruxsat yo‘q' });
+    }
+
+    const { key, uploadId, parts, title, genre, code, access } = req.body;
+
+    if (
+      activeUploads.get(uploadId) !== key ||
+      !Array.isArray(parts) || parts.length === 0 ||
+      !title || !genre || !code ||
+      !['Bepul', 'Premium'].includes(access)
+    ) {
+      return res.status(400).json({ error: 'Ma’lumotlar noto‘g‘ri' });
+    }
+
+    const sortedParts = parts
+      .sort((a, b) => a.PartNumber - b.PartNumber);
+
+    await finishUpload(key, uploadId, sortedParts);
+
+    await pool.query(
+      `INSERT INTO movies (id, title, genre, code, video, access)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [Date.now(), title, genre, code, key, access]
+    );
+
+    activeUploads.delete(uploadId);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Upload complete:', error);
+    res.status(500).json({ error: 'Saqlashda xatolik' });
+  }
+});
+app.post('/api/upload/cancel', async (req, res) => {
+  try {
+    if (!isAdminInitData(req.headers['x-telegram-init-data'])) {
+      return res.status(403).json({ error: 'Ruxsat yo‘q' });
+    }
+
+    const { key, uploadId } = req.body;
+
+    if (activeUploads.get(uploadId) !== key) {
+      return res.status(400).json({ error: 'Upload topilmadi' });
+    }
+
+    await cancelUpload(key, uploadId);
+    activeUploads.delete(uploadId);
+
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Upload cancel:', error);
+    res.status(500).json({ error: 'Bekor qilishda xatolik' });
+  }
+});
 app.get('/api/movies', async (req, res) => {
   try {
     const result = await pool.query(
@@ -37,7 +195,7 @@ app.get('/api/genres', async (req, res) => {
   }
 });
 
-// Telegram'dagi videoni Mini App'ga uzatish
+// Backblaze'dan videoni uzatish
 app.get('/api/video/:code', async (req, res) => {
   try {
     const result = await pool.query(
@@ -49,32 +207,14 @@ app.get('/api/video/:code', async (req, res) => {
       return res.status(404).send('Video topilmadi');
     }
 
-    const file = await bot.getFile(result.rows[0].video);
+    const videoUrl = await getVideoUrl(result.rows[0].video);
 
-    const videoUrl =
-      `https://api.telegram.org/file/bot${process.env.BOT_TOKEN}/${file.file_path}`;
-
-    const response = await fetch(videoUrl);
-
-    if (!response.ok) {
-      return res.status(502).send('Videoni olishda xatolik');
-    }
-
-    const videoBuffer = Buffer.from(await response.arrayBuffer());
-
-    res.setHeader('Content-Type', 'video/mp4');
-    res.setHeader('Content-Length', videoBuffer.length);
-    res.setHeader('Cache-Control', 'private, max-age=3600');
-
-    res.send(videoBuffer);
+    res.redirect(302, videoUrl);
   } catch (error) {
     console.error('Video xatosi:', error.message);
-    if (!res.headersSent) {
-      res.status(500).send('Videoni yuklashda xatolik');
-    }
+    res.status(500).send('Videoni ochishda xatolik');
   }
 });
-
 app.post(WEBHOOK_PATH, (req, res) => {
   res.sendStatus(200);
   handleUpdate(req.body);
