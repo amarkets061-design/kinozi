@@ -123,12 +123,6 @@ header{padding:22px 18px 14px;display:flex;align-items:center;justify-content:sp
  style="width:100%;max-height:350px;border-radius:12px;background:#000;display:none">
  </video>
 </div>
- <button class="close" onclick="closeDetail()">← Orqaga</button>
- <div class="detail-poster" id="detailPoster">K</div>
- <h2 id="detailTitle"></h2>
- <p id="detailInfo"></p>
- <p id="detailCode"></p>
-</div>
 
 <script>
 const tg = window.Telegram.WebApp;
@@ -136,6 +130,8 @@ tg.ready();
 tg.expand();
 
 const currentUser = tg.initDataUnsafe?.user || null;
+let favorites = JSON.parse(localStorage.getItem('kinozi_favorites') || '[]');
+let history = JSON.parse(localStorage.getItem('kinozi_history') || '[]');
 let movies=[];
 let genres=[];
 
@@ -193,12 +189,17 @@ function filterGenre(g){
 function openDetail(code){
  const m=movies.find(x=>String(x.code)===String(code));
  if(!m)return;
+history = history.filter(x => x !== code);
+history.unshift(code);
+localStorage.setItem('kinozi_history', JSON.stringify(history));
 
  document.getElementById('detailTitle').textContent=m.title;
  document.getElementById('detailInfo').textContent=
  'Janr: '+(m.genre||'Kino')+' • '+(m.access||'Bepul');
  document.getElementById('detailCode').textContent=
  'Kino kodi: '+(m.code||'');
+document.getElementById('detailCode').innerHTML +=
+ '<br><br><button onclick="toggleFavorite(\'' + m.code + '\')">❤️ Sevimlilarga qo‘shish</button>';
 
  const p=document.getElementById('detailPoster');
  p.innerHTML=m.poster
@@ -232,6 +233,16 @@ function showHome(btn){document.getElementById('homePage').style.display='block'
 function showGenres(btn){showHome(btn);document.getElementById('genres').scrollIntoView({behavior:'smooth'})}
 function focusSearch(btn){showHome(btn);document.getElementById('searchInput').focus();setActive(btn)}
 function setActive(btn){document.querySelectorAll('.bottom button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active')}
+function toggleFavorite(code){
+ if(favorites.includes(code)){
+   favorites = favorites.filter(x => x !== code);
+ }else{
+   favorites.push(code);
+ }
+
+ localStorage.setItem('kinozi_favorites', JSON.stringify(favorites));
+ alert(favorites.includes(code) ? '❤️ Sevimlilarga qo‘shildi!' : 'Sevimlilardan olib tashlandi!');
+}
 function showPremium(){
  document.getElementById('detailTitle').textContent = '⭐ KINOZI PREMIUM';
 
@@ -261,11 +272,13 @@ function showProfile(){
 
  document.getElementById('detailTitle').textContent = '👤 Mening profilim';
 
- document.getElementById('detailInfo').textContent =
-   'Ism: ' + (user?.first_name || 'Noma’lum');
+ document.getElementById('detailInfo').innerHTML =
+   'Ism: ' + (user?.first_name || 'Noma’lum') +
+   '<br><br>Telegram ID: ' + (user?.id || 'Aniqlanmadi') +
+   '<br><br><button onclick="showFavorites()">❤️ Sevimli kinolar</button>' +
+   '<br><br><button onclick="showHistory()">🕒 Ko‘rilganlar tarixi</button>';
 
- document.getElementById('detailCode').textContent =
-   'Telegram ID: ' + (user?.id || 'Aniqlanmadi');
+ document.getElementById('detailCode').textContent = 'KINOZI PREMIUM';
 
  document.getElementById('detailPoster').innerHTML =
    '<div style="font-size:65px">👤</div>';
@@ -274,7 +287,32 @@ function showProfile(){
  video.pause();
  video.style.display = 'none';
 
- document.getElementById('detail').style.display = 'block';
+ document.getElementById('detail').style.display = 'block';}
+function showFavorites(){
+ const list = movies.filter(m => favorites.includes(m.code));
+
+ document.getElementById('detailTitle').textContent = '❤️ Sevimli kinolar';
+ document.getElementById('detailInfo').innerHTML =
+   list.length ? list.map(m =>
+     `<p onclick="openDetail('${m.code}')" style="cursor:pointer">🎬 ${m.title}</p>`
+   ).join('') : 'Hozircha sevimli kinolar yo‘q.';
+
+ document.getElementById('detailCode').textContent = '';
+ document.getElementById('detailPoster').innerHTML = '❤️';
+ document.getElementById('detailVideo').style.display = 'none';
+}
+function showHistory(){
+ const list = history.map(code => movies.find(m => m.code === code)).filter(Boolean);
+
+ document.getElementById('detailTitle').textContent = '🕒 Ko‘rilganlar tarixi';
+ document.getElementById('detailInfo').innerHTML =
+   list.length ? list.map(m =>
+     `<p onclick="openDetail('${m.code}')" style="cursor:pointer">🎬 ${m.title}</p>`
+   ).join('') : 'Hozircha ko‘rilgan kinolar yo‘q.';
+
+ document.getElementById('detailCode').textContent = '';
+ document.getElementById('detailPoster').innerHTML = '🕒';
+ document.getElementById('detailVideo').style.display = 'none';
 }
 loadMovies();
 </script>
