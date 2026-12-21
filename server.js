@@ -64,6 +64,11 @@ function isAdminInitData(initData) {
 app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 const activeUploads = new Map();
+app.get('/api/admin-check', (req, res) => {
+  res.json({
+    admin: isAdminInitData(req.headers['x-telegram-init-data'])
+  });
+});
 
 app.post('/api/upload/start', async (req, res) => {
   try {

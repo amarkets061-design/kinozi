@@ -316,5 +316,154 @@ function showHistory(){
 }
 loadMovies();
 </script>
+<div id="adminUpload" style="display:none;padding:20px;color:white;background:#111;border-radius:15px;">
+  <h2>🎬 KINOZI — VIDEO YUKLASH</h2>
+
+  <input id="videoFile" type="file" accept="video/*">
+  <br><br>
+
+  <input id="videoTitle" placeholder="Kino nomi">
+  <br><br>
+
+  <input id="videoGenre" placeholder="Janri">
+  <br><br>
+
+  <input id="videoCode" placeholder="Kino kodi">
+  <br><br>
+
+  <select id="videoAccess">
+    <option value="Bepul">Bepul</option>
+    <option value="Premium">Premium</option>
+  </select>
+
+  <br><br>
+  <button onclick="uploadVideo()">⬆️ Videoni yuklash</button>
+
+  <p id="uploadStatus"></p>
+</div>
+<script>
+async function checkAdminUpload() {
+  const tg = window.Telegram?.WebApp;
+  if (!tg?.initData) return;
+
+  const response = await fetch('/api/admin-check', {
+    headers: {
+      'x-telegram-init-data': tg.initData
+    }
+  });
+
+  const data = await response.json();
+
+  if (data.admin) {
+    document.getElementById('adminUpload').style.display = 'block';
+  }
+}
+
+checkAdminUpload();
+async function uploadVideo() {
+  const file = document.getElementById('videoFile').files[0];
+  const title = document.getElementById('videoTitle').value.trim();
+  const genre = document.getElementById('videoGenre').value.trim();
+  const code = document.getElementById('videoCode').value.trim();
+  const access = document.getElementById('videoAccess').value;
+  const status = document.getElementById('uploadStatus');
+
+  const tg = window.Telegram?.WebApp;
+  const initData = tg?.initData || '';
+
+  if (!file || !title || !genre || !code) {
+    status.textContent = 'Barcha maydonlarni to‘ldiring!';
+    return;
+  }
+
+  if (file.size > 2 * 1024 * 1024 * 1024) {
+    status.textContent = 'Video 2 GB dan katta!';
+    return;
+  }
+
+  try {
+    status.textContent = 'Yuklash boshlanmoqda...';
+
+    const headers = {
+      'Content-Type': 'application/json',
+      'x-telegram-init-data': initData
+    };
+
+    const start = await fetch('/api/upload/start', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        filename: file.name,
+        contentType: file.type || 'video/mp4',
+        size: file.size
+      })
+    });
+
+    const upload = await start.json();
+    if (!start.ok) throw new Error(upload.error || 'Boshlash xatosi');
+
+    const parts = [];
+    const partSize = upload.partSize;
+    const total = Math.ceil(file.size / partSize);
+
+    for (let i = 0; i < total; i++) {
+      status.textContent = `Yuklanmoqda: ${Math.round(i / total * 100)}%`;
+
+      const signed = await fetch('/api/upload/sign', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          key: upload.key,
+          uploadId: upload.uploadId,
+          partNumber: i + 1
+        })
+      });
+
+      const signedData = await signed.json();
+      if (!signed.ok) throw new Error(signedData.error || 'URL xatosi');
+
+      const blob = file.slice(i * partSize, (i + 1) * partSize);
+
+      const sent = await fetch(signedData.url, {
+        method: 'PUT',
+        body: blob
+      });
+
+      if (!sent.ok) throw new Error('Video qismini yuborishda xatolik');
+
+      const etag = sent.headers.get('ETag');
+      if (!etag) throw new Error('ETag olinmadi. CORS sozlamasini tekshirish kerak.');
+
+      parts.push({
+        PartNumber: i + 1,
+        ETag: etag
+      });
+    }
+
+    status.textContent = 'Video saqlanmoqda...';
+
+    const done = await fetch('/api/upload/complete', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        key: upload.key,
+        uploadId: upload.uploadId,
+        parts,
+        title,
+        genre,
+        code,
+        access
+      })
+    });
+
+    const result = await done.json();
+    if (!done.ok) throw new Error(result.error || 'Saqlash xatosi');
+
+    status.textContent = '✅ Video muvaffaqiyatli saqlandi!';
+  } catch (error) {
+    status.textContent = '❌ ' + error.message;
+  }
+}
+</script>
 </body>
 </html>
