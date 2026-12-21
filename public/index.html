@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KINOZI</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#090909;color:#fff;font-family:Arial,sans-serif;padding-bottom:85px}
@@ -130,6 +131,11 @@ header{padding:22px 18px 14px;display:flex;align-items:center;justify-content:sp
 </div>
 
 <script>
+const tg = window.Telegram.WebApp;
+tg.ready();
+tg.expand();
+
+const currentUser = tg.initDataUnsafe?.user || null;
 let movies=[];
 let genres=[];
 
@@ -226,8 +232,50 @@ function showHome(btn){document.getElementById('homePage').style.display='block'
 function showGenres(btn){showHome(btn);document.getElementById('genres').scrollIntoView({behavior:'smooth'})}
 function focusSearch(btn){showHome(btn);document.getElementById('searchInput').focus();setActive(btn)}
 function setActive(btn){document.querySelectorAll('.bottom button').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active')}
-function showPremium(){alert('Premium bo‘limi tez orada ishga tushadi.')}
-function showProfile(){alert('Profil bo‘limi tez orada ishga tushadi.')}
+function showPremium(){
+ document.getElementById('detailTitle').textContent = '⭐ KINOZI PREMIUM';
+
+ document.getElementById('detailInfo').innerHTML =
+   '✨ Premium tariflar<br><br>' +
+   '🗓 1 hafta — <b>2 000 so‘m</b><br><br>' +
+   '🗓 1 oy — <b>8 000 so‘m</b><br><br>' +
+   '🗓 2 oy — <b>15 000 so‘m</b><br><br>' +
+   '🗓 3 oy — <b>23 000 so‘m</b>';
+
+ document.getElementById('detailCode').textContent =
+   '💳 To‘lov tizimi tez orada ulanadi.';
+
+ document.getElementById('detailPoster').innerHTML =
+   '<div style="font-size:65px;color:#d8ad54">✦</div>';
+
+ const video = document.getElementById('detailVideo');
+ video.pause();
+ video.removeAttribute('src');
+ video.load();
+ video.style.display = 'none';
+
+ document.getElementById('detail').style.display = 'block';
+}
+function showProfile(){
+ const user = currentUser;
+
+ document.getElementById('detailTitle').textContent = '👤 Mening profilim';
+
+ document.getElementById('detailInfo').textContent =
+   'Ism: ' + (user?.first_name || 'Noma’lum');
+
+ document.getElementById('detailCode').textContent =
+   'Telegram ID: ' + (user?.id || 'Aniqlanmadi');
+
+ document.getElementById('detailPoster').innerHTML =
+   '<div style="font-size:65px">👤</div>';
+
+ const video = document.getElementById('detailVideo');
+ video.pause();
+ video.style.display = 'none';
+
+ document.getElementById('detail').style.display = 'block';
+}
 loadMovies();
 </script>
 </body>
