@@ -36,6 +36,11 @@ tg.ready();
 tg.expand();
 
 const initData = tg.initData;
+const params = new URLSearchParams(window.location.search);
+document.getElementById('videoTitle').value = params.get('title') || '';
+document.getElementById('videoGenre').value = params.get('genre') || '';
+document.getElementById('videoCode').value = params.get('code') || '';
+document.getElementById('videoAccess').value = params.get('access') || 'Bepul';
 const headers = {
   'Content-Type':'application/json',
   'x-telegram-init-data':initData
