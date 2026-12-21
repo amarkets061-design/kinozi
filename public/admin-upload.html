@@ -89,7 +89,8 @@ async function uploadVideo(){
   try{
     status.textContent='Yuklash boshlanmoqda...';
 
-    const start=await fetch('/api/upload/start',{
+    let stage='Serverdan boshlash';
+    const start=await fetch('/api/upload/start',{ 
       method:'POST',
       headers,
       body:JSON.stringify({
@@ -103,13 +104,15 @@ async function uploadVideo(){
     if(!start.ok) throw new Error(upload.error || 'Boshlash xatosi');
 
     const parts=[];
+    stage='B2 ga ulanish';
     const partSize=upload.partSize;
     const total=Math.ceil(file.size/partSize);
 
     for(let i=0;i<total;i++){
       status.textContent=`Yuklanmoqda: ${Math.round((i+1)/total*100)}%`;
 
-      const signed=await fetch('/api/upload/sign',{
+      stage='URL olish';
+      const signed=await fetch('/api/upload/sign',{ 
         method:'POST',
         headers,
         body:JSON.stringify({
@@ -124,7 +127,8 @@ async function uploadVideo(){
 
       const blob=file.slice(i*partSize,(i+1)*partSize);
 
-      const sent=await fetch(signedData.url,{
+      stage='Backblaze ga video yuborish';
+      const sent=await fetch(signedData.url,{ 
         method:'PUT',
         body:blob
       });
@@ -139,7 +143,8 @@ async function uploadVideo(){
 
     status.textContent='Video bazaga saqlanmoqda...';
 
-    const done=await fetch('/api/upload/complete',{
+    stage='Bazaga saqlash';
+    const done=await fetch('/api/upload/complete',{ 
       method:'POST',
       headers,
       body:JSON.stringify({
@@ -163,7 +168,7 @@ async function uploadVideo(){
     document.getElementById('videoCode').value='';
 
   }catch(error){
-    status.textContent='❌ '+error.message;
+    status.textContent='❌ '+stage+': '+error.message;
 
     if(upload?.key && upload?.uploadId){
       try{
